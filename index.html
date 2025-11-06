@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Public Cloud Uploader</title>
+    <!-- 1. Include Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Simple spinner for loading states */
+        .spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            border-left-color: #3b82f6; /* blue-500 */
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans">
+
+    <div class="container mx-auto max-w-3xl p-4 md:p-8">
+        <header class="bg-white shadow-md rounded-lg p-6 mb-6">
+            <h1 class="text-3xl font-bold text-gray-800">Public Cloud File Share</h1>
+            <p class="text-gray-600">Upload photos and files for anyone to see and download.</p>
+        </header>
+
+        <!-- Tab Navigation -->
+        <div class="mb-4 border-b border-gray-300">
+            <nav class="flex space-x-4">
+                <button id="tab-upload" class="py-4 px-6 font-medium text-blue-600 border-b-2 border-blue-600">Upload</button>
+                <button id="tab-library" class="py-4 px-6 font-medium text-gray-500 hover:text-gray-700">Library</button>
+            </nav>
+        </div>
+
+        <!-- Main Content Area -->
+        <main>
+            <!-- Upload Tab -->
+            <div id="content-upload" class="bg-white p-8 rounded-lg shadow-md">
+                <h2 class="text-2xl font-semibold mb-6 text-gray-700">Upload a New File</h2>
+                
+                <div id="upload-box" class="border-4 border-dashed border-gray-300 rounded-lg p-12 text-center cursor-pointer hover:border-blue-500 transition">
+                    <input type="file" id="file-input" class="hidden">
+                    <svg class="mx-auto h-16 w-16 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M12 15l0 0m0 0l3-3m-3 3l-3-3" />
+                    </svg>
+                    <p class="mt-4 text-gray-600">
+                        <span class="font-semibold text-blue-600">Click to choose a file</span> or drag and drop
+                    </p>
+                    <p class="text-sm text-gray-500">Any photo or file type. No authentication needed.</p>
+                </div>
+
+                <!-- Status Area -->
+                <div id="upload-status" class="mt-6 hidden">
+                    <p id="file-name" class="text-gray-700 font-medium"></p>
+                    <div class="w-full bg-gray-200 rounded-full h-2.5 mt-2">
+                        <div id="progress-bar" class="bg-blue-600 h-2.5 rounded-full transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                    <p id="upload-message" class="text-sm text-green-600 mt-2"></p>
+                </div>
+            </div>
+
+            <!-- Library Tab -->
+            <div id="content-library" class="bg-white p-8 rounded-lg shadow-md hidden">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-2xl font-semibold text-gray-700">File Library</h2>
+                    <button id="refresh-button" class="text-blue-600 hover:text-blue-800">
+                        <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m-15.357-2A8.001 8.001 0 0019.418 15m0 0H15" />
+                        </svg>
+                    </button>
+                </div>
+                
+                <!-- File List Container -->
+                <div id="file-list-container">
+                    <!-- Loading Spinner -->
+                    <div id="library-loader" class="flex justify-center items-center py-10">
+                        <div class="spinner"></div>
+                        <p class="ml-4 text-gray-600">Loading files...</p>
+                    </div>
+                    <!-- No Files Message -->
+                    <p id="no-files-message" class="text-gray-500 text-center py-10 hidden">No files have been uploaded yet.</p>
+                    <!-- The list of files will be injected here by JavaScript -->
+                    <ul id="file-list" class="space-y-4">
+                        <!-- Example list item:
+                        <li class="flex items-center justify-between p-4 border rounded-lg">
+                            <div class="flex-1 min-w-0">
+                                <p class="text-sm font-medium text-gray-900 truncate">my-photo-name.jpg</p>
+                                <p class="text-sm text-gray-500">1.2 MB - 2023-10-27</p>
+                            </div>
+                            <a href="#" class="ml-4 px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700">
+                                Download
+                            </a>
+                        </li>
+                        -->
+                    </ul>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // --- CONFIGURATION ---
+        const API_ENDPOINT = "https://rfvn8ssedi.execute-api.ap-south-1.amazonaws.com/prod";
+
+        // --- DOM ELEMENTS ---
+        const tabUpload = document.getElementById('tab-upload');
+        const tabLibrary = document.getElementById('tab-library');
+        const contentUpload = document.getElementById('content-upload');
+        const contentLibrary = document.getElementById('content-library');
+        
+        const uploadBox = document.getElementById('upload-box');
+        const fileInput = document.getElementById('file-input');
+        
+        const uploadStatus = document.getElementById('upload-status');
+        const fileNameEl = document.getElementById('file-name');
+        const progressBar = document.getElementById('progress-bar');
+        const uploadMessage = document.getElementById('upload-message');
+
+        const fileList = document.getElementById('file-list');
+        const libraryLoader = document.getElementById('library-loader');
+        const noFilesMessage = document.getElementById('no-files-message');
+        const refreshButton = document.getElementById('refresh-button');
+
+        // --- TAB NAVIGATION ---
+        tabUpload.addEventListener('click', () => {
+            contentUpload.classList.remove('hidden');
+            contentLibrary.classList.add('hidden');
+            tabUpload.classList.add('text-blue-600', 'border-blue-600');
+            tabLibrary.classList.remove('text-blue-600', 'border-blue-600');
+            tabLibrary.classList.add('text-gray-500');
+        });
+
+        tabLibrary.addEventListener('click', () => {
+            contentLibrary.classList.remove('hidden');
+            contentUpload.classList.add('hidden');
+            tabLibrary.classList.add('text-blue-600', 'border-blue-600');
+            tabUpload.classList.remove('text-blue-600', 'border-blue-600');
+            tabUpload.classList.add('text-gray-500');
+            
+            // Fetch files when switching to the library tab
+            fetchFiles();
+        });
+
+        // --- UPLOAD LOGIC ---
+        uploadBox.addEventListener('click', () => fileInput.click());
+        uploadBox.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadBox.classList.add('border-blue-500');
+        });
+        uploadBox.addEventListener('dragleave', () => {
+            uploadBox.classList.remove('border-blue-500');
+        });
+        uploadBox.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadBox.classList.remove('border-blue-500');
+            if (e.dataTransfer.files.length > 0) {
+                fileInput.files = e.dataTransfer.files;
+                handleFileSelect(fileInput.files[0]);
+            }
+        });
+        fileInput.addEventListener('change', () => {
+            if (fileInput.files.length > 0) {
+                handleFileSelect(fileInput.files[0]);
+            }
+        });
+
+        function handleFileSelect(file) {
+            if (!file) return;
+
+            // Reset UI
+            uploadMessage.textContent = '';
+            progressBar.style.width = '0%';
+            uploadStatus.classList.remove('hidden');
+            fileNameEl.textContent = `Uploading: ${file.name}`;
+
+            uploadFile(file);
+        }
+
+        async function uploadFile(file) {
+            try {
+                // 1. Get a pre-signed URL from our API Gateway
+                const getUrlResponse = await fetch(`${API_ENDPOINT}/upload-url`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        fileName: file.name,
+                        fileType: file.type
+                    })
+                });
+
+                if (!getUrlResponse.ok) {
+                    throw new Error('Failed to get pre-signed URL.');
+                }
+
+                const { uploadUrl, key } = await getUrlResponse.json();
+
+                // 2. Upload the file directly to S3 using the pre-signed URL
+                const xhr = new XMLHttpRequest();
+                xhr.open('PUT', uploadUrl, true);
+                xhr.setRequestHeader('Content-Type', file.type);
+
+                xhr.upload.onprogress = (event) => {
+                    if (event.lengthComputable) {
+                        const percentComplete = (event.loaded / event.total) * 100;
+                        progressBar.style.width = percentComplete + '%';
+                    }
+                };
+
+                xhr.onload = () => {
+                    if (xhr.status === 200) {
+                        uploadMessage.textContent = 'Upload complete!';
+                        uploadMessage.classList.remove('text-red-600');
+                        uploadMessage.classList.add('text-green-600');
+                        
+                        // Clear file input for next upload
+                        fileInput.value = ''; 
+                    } else {
+                        throw new Error('S3 upload failed.');
+                    }
+                };
+
+                xhr.onerror = () => {
+                    throw new Error('Network error during upload.');
+                };
+
+                xhr.send(file);
+
+            } catch (error) {
+                console.error('Upload error:', error);
+                uploadMessage.textContent = `Error: ${error.message}`;
+                uploadMessage.classList.remove('text-green-600');
+                uploadMessage.classList.add('text-red-600');
+            }
+        }
+
+        // --- LIBRARY LOGIC ---
+        refreshButton.addEventListener('click', fetchFiles);
+
+        async function fetchFiles() {
+            // Show loader, hide content
+            libraryLoader.classList.remove('hidden');
+            fileList.innerHTML = ''; // Clear existing list
+            noFilesMessage.classList.add('hidden');
+
+            try {
+                const response = await fetch(`${API_ENDPOINT}/files`);
+                
+                if (!response.ok) {
+                    throw new Error('Failed to fetch file list.');
+                }
+                
+                const files = await response.json();
+                
+                // Hide loader
+                libraryLoader.classList.add('hidden');
+                
+                if (files.length === 0) {
+                    noFilesMessage.classList.remove('hidden');
+                } else {
+                    displayFiles(files);
+                }
+
+            } catch (error) {
+                console.error('Fetch files error:', error);
+                libraryLoader.classList.add('hidden');
+                noFilesMessage.textContent = 'Could not load files. Please try again.';
+                noFilesMessage.classList.remove('hidden');
+            }
+        }
+
+        function displayFiles(files) {
+            fileList.innerHTML = ''; // Clear list
+            files.forEach(file => {
+                const li = document.createElement('li');
+                li.className = 'flex items-center justify-between p-4 border rounded-lg bg-gray-50';
+
+                const fileInfo = `
+                    <div class="flex-1 min-w-0">
+                        <p class="text-sm font-medium text-gray-900 truncate">${formatFileName(file.key)}</p>
+                        <p class="text-sm text-gray-500">${formatFileSize(file.size)} - ${new Date(file.lastModified).toLocaleDateString()}</p>
+                    </div>
+                `;
+
+                const downloadButton = `
+                    <a href="${file.url}" target="_blank" rel="noopener noreferrer" class="ml-4 px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition">
+                        Download
+                    </a>
+                `;
+
+                li.innerHTML = fileInfo + downloadButton;
+                fileList.appendChild(li);
+            });
+        }
+
+        // --- HELPER FUNCTIONS ---
+        function formatFileSize(bytes) {
+            if (bytes === 0) return '0 Bytes';
+            const k = 1024;
+            const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+        }
+        
+        function formatFileName(key) {
+            // Removes the UUID and hyphen from the start of the file name
+            // e.g., "a1b2c3d4-e5f6-7890-abcd-1234567890ab-myfile.jpg" -> "myfile.jpg"
+            const parts = key.split('-');
+            if (parts.length > 5) { // Check if it looks like a UUID
+                return parts.slice(5).join('-');
+            }
+            return key; // Return original if it doesn't match
+        }
+
+        // Load files on initial page load if library tab is active (which it isn't, but good practice)
+        // if (!contentLibrary.classList.contains('hidden')) {
+        //     fetchFiles();
+        // }
+    </script>
+</body>
+</html>
