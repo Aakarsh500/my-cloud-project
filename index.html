@@ -184,7 +184,7 @@
         async function uploadFile(file) {
             try {
                 // 1. Get a pre-signed URL from our API Gateway
-                const getUrlResponse = await fetch(`${API_ENDPOINT}/upload-url`, {
+                const getUrlResponse = await fetch(`${API_ENDPOINT}/upload`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -322,4 +322,5 @@
         // }
     </script>
 </body>
+
 </html>
